@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dockendale Ship Managers — Crew Distribution Heat Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Calibri, sans-serif; background: #0F1F3D; }
+
+  #header {
+    background: linear-gradient(90deg, #1B3A6B 0%, #2E5FA3 100%);
+    padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 3px solid #C9A84C;
+  }
+  #header .title { color: white; }
+  #header .title h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.5px; }
+  #header .title p  { font-size: 11px; color: #AABBD8; margin-top: 2px; }
+  #header .stats { display: flex; gap: 20px; }
+  #header .stat { text-align: center; }
+  #header .stat .val { font-size: 22px; font-weight: 700; color: #C9A84C; }
+  #header .stat .lbl { font-size: 9px; color: #AABBD8; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  #map { width: 100%; height: calc(100vh - 115px); }
+
+  #legend {
+    background: #1B3A6B;
+    padding: 10px 24px;
+    display: flex; align-items: center; gap: 30px;
+    border-top: 2px solid #C9A84C;
+  }
+  #legend .leg-title { color: #AABBD8; font-size: 10px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
+  .leg-items { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .leg-item  { display: flex; align-items: center; gap: 5px; }
+  .leg-dot   { border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.4); }
+  .leg-item span { font-size: 10px; color: #CCDDEE; }
+
+  #panel {
+    position: absolute; top: 75px; right: 12px; z-index: 1000;
+    background: white; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    width: 230px; overflow: hidden;
+  }
+  #panel .panel-head {
+    background: #1B3A6B; padding: 8px 12px;
+    color: white; font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+  }
+  #panel .region-row {
+    padding: 7px 12px; border-bottom: 1px solid #EEF2F9;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #panel .region-row .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  #panel .region-row .rname { font-size: 11px; font-weight: 600; flex: 1; }
+  #panel .region-row .rcount { font-size: 11px; font-weight: 700; }
+  #panel .region-row .rbar-wrap { width: 60px; height: 5px; background: #EEE; border-radius: 3px; }
+  #panel .region-row .rbar { height: 5px; border-radius: 3px; }
+  #panel .cluster-head {
+    background: #F4F7FC; padding: 6px 12px;
+    color: #1B3A6B; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+    border-top: 2px solid #E0E8F5;
+  }
+  #panel .cl-row {
+    padding: 5px 12px; border-bottom: 1px solid #F0F4FA;
+    display: flex; align-items: center; gap: 6px;
+  }
+  #panel .cl-row .cl-bar { width: 3px; height: 18px; border-radius: 2px; flex-shrink: 0; }
+  #panel .cl-row .cl-name { font-size: 10.5px; color: #333; flex: 1; }
+  #panel .cl-row .cl-num { font-size: 11px; font-weight: 700; }
+
+  /* Leaflet popup tweaks */
+  .leaflet-popup-content-wrapper {
+    border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  }
+  .popup-inner h3 { font-size: 13px; color: #1B3A6B; margin-bottom: 4px; }
+  .popup-inner .pop-count { font-size: 22px; font-weight: 700; color: #1B3A6B; }
+  .popup-inner .pop-cities { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
+  .popup-inner .pop-region { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; color: white; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="title">
+    <h1>DOCKENDALE SHIP MANAGERS PVT. LTD.</h1>
+    <p>Crew Distribution Heat Map — India &nbsp;|&nbsp; City-Level Candidate Density &nbsp;|&nbsp; Nearby cities clustered</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="val">2,019</div><div class="lbl">Candidates</div></div>
+    <div class="stat"><div class="val">70+</div><div class="lbl">Cities</div></div>
+    <div class="stat"><div class="val">47</div><div class="lbl">Clusters</div></div>
+    <div class="stat"><div class="val">4</div><div class="lbl">Regions</div></div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div id="legend">
+  <div class="leg-title">Candidate Count:</div>
+  <div class="leg-items">
+    <div class="leg-item"><div class="leg-dot" style="width:22px;height:22px;background:#EE2222;"></div><span>&gt;250</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:19px;height:19px;background:#EE4422;"></div><span>150–249</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:17px;height:17px;background:#FF8822;"></div><span>100–149</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:15px;height:15px;background:#FFAA00;"></div><span>60–99</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:13px;height:13px;background:#DDCC00;"></div><span>35–59</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:11px;height:11px;background:#88BB33;"></div><span>20–34</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:9px;height:9px;background:#44AA77;"></div><span>10–19</span></div>
+    <div class="leg-item"><div class="leg-dot" style="width:7px;height:7px;background:#339966;"></div><span>&lt;10</span></div>
+  </div>
+  <div style="margin-left:auto;color:#7799CC;font-size:10px;">Click any bubble for details &nbsp;|&nbsp; Scroll to zoom &nbsp;|&nbsp; Drag to pan</div>
+</div>
+
+<div id="panel">
+  <div class="panel-head">REGIONAL BREAKDOWN</div>
+  <div class="region-row">
+    <div class="dot" style="background:#0C8080;"></div>
+    <div class="rname" style="color:#0C8080;">West</div>
+    <div class="rbar-wrap"><div class="rbar" style="width:100%;background:#0C8080;"></div></div>
+    <div class="rcount" style="color:#0C8080;">676 <small style="font-weight:400;color:#888;">(33%)</small></div>
+  </div>
+  <div class="region-row">
+    <div class="dot" style="background:#2E5FA3;"></div>
+    <div class="rname" style="color:#2E5FA3;">South</div>
+    <div class="rbar-wrap"><div class="rbar" style="width:94%;background:#2E5FA3;"></div></div>
+    <div class="rcount" style="color:#2E5FA3;">636 <small style="font-weight:400;color:#888;">(32%)</small></div>
+  </div>
+  <div class="region-row">
+    <div class="dot" style="background:#1B3A6B;"></div>
+    <div class="rname" style="color:#1B3A6B;">North</div>
+    <div class="rbar-wrap"><div class="rbar" style="width:66%;background:#1B3A6B;"></div></div>
+    <div class="rcount" style="color:#1B3A6B;">445 <small style="font-weight:400;color:#888;">(22%)</small></div>
+  </div>
+  <div class="region-row">
+    <div class="dot" style="background:#5893D4;"></div>
+    <div class="rname" style="color:#5893D4;">East</div>
+    <div class="rbar-wrap"><div class="rbar" style="width:39%;background:#5893D4;"></div></div>
+    <div class="rcount" style="color:#5893D4;">262 <small style="font-weight:400;color:#888;">(13%)</small></div>
+  </div>
+
+  <div class="cluster-head">TOP CLUSTERS</div>
+</div>
+
+<script>
+// ── Map init ─────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [20.5, 80.5],
+  zoom: 5,
+  zoomControl: true,
+  attributionControl: true
+});
+
+// CartoDB Positron — clean light grey tiles, no clutter, perfect base
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd', maxZoom: 20
+}).addTo(map);
+
+// ── Cluster data ─────────────────────────────────────────────────────────────
+const clusters = [
+  // [lat, lon, total, label, region, cities_list]
+  [20.62, 72.91, 296, "Valsad Belt",        "West",  "Valsad (270), Daman (12), Navsari (11), Palghar (3)"],
+  [19.05, 72.90, 184, "Mumbai Metro",       "West",  "Mumbai (107), Thane (44), Navi Mumbai (25), Vasai (3), Kalyan (4)"],
+  [18.52, 73.86,  24, "Pune",               "West",  "Pune (24)"],
+  [17.00, 73.30,  31, "Ratnagiri",          "West",  "Ratnagiri (27), Satara (4)"],
+  [15.35, 73.97,  41, "Goa / Salcete",      "West",  "Goa/Salcete (36), Margao (5)"],
+  [16.50, 73.96,  12, "Kolhapur / Sindh.",  "West",  "Kolhapur (8), Sindhudurg (4)"],
+  [21.17, 72.83,   3, "Surat",              "West",  "Surat (3)"],
+  [23.03, 72.57,   4, "Ahmedabad",          "West",  "Ahmedabad (4)"],
+  [21.15, 79.09,   6, "Nagpur",             "West",  "Nagpur (6)"],
+
+  [17.90, 83.55,  98, "Visakhapatnam",      "South", "Visakhapatnam (56), Srikakulam (42)"],
+  [17.00, 81.79,  17, "E Godavari",         "South", "E Godavari (14), Rajahmundry (3)"],
+  [17.38, 78.48,   9, "Hyderabad",          "South", "Hyderabad (9)"],
+  [13.08, 80.05,  32, "Chennai",            "South", "Chennai (29), Kanchipuram (3)"],
+  [11.20, 79.76,  27, "Cuddalore / Naga.",  "South", "Cuddalore (13), Nagapattinam (5), Thanjavur (9)"],
+  [ 8.78, 77.92,  38, "Tuticorin",          "South", "Tuticorin (33), Tirunelveli (5)"],
+  [ 8.30, 77.24,  35, "Kanyakumari",        "South", "Kanyakumari (23), Trivandrum (12)"],
+  [ 9.88, 78.10,  10, "Madurai / Virudh.",  "South", "Madurai (5), Virudhunagar (3), Salem (5) area"],
+  [11.18, 77.32,  20, "Coimbatore",         "South", "Coimbatore (8), Erode (4), Namakkal (4), Salem (5) area"],
+  [12.97, 77.59,   6, "Bengaluru",          "South", "Bengaluru (6)"],
+  [13.00, 74.80,  28, "Mangalore / Udupi",  "South", "Mangalore (18), Udupi (10)"],
+  [12.28, 74.99,  31, "Kasaragod / Kann.",  "South", "Kasaragod (21), Kannur (10)"],
+  [11.40, 75.88,  12, "Kozhikode / Malap.", "South", "Kozhikode (8), Malappuram (4)"],
+  [10.63, 76.43,  30, "Thrissur / Palak.",  "South", "Thrissur (19), Palakkad (11)"],
+  [ 9.90, 76.37,  52, "Ernakulam / Kochi",  "South", "Ernakulam (29), Kochi (10), Alappuzha (13)"],
+  [ 9.55, 76.55,  13, "Kottayam",           "South", "Kottayam (13)"],
+  [ 9.00, 76.70,  11, "Kollam / Pathana.",  "South", "Kollam (8), Pathanamthitta (3)"],
+
+  [28.55, 77.25,  31, "Delhi / NCR",        "North", "Delhi (17), Ghaziabad (5), Faridabad (5), Gurugram (4)"],
+  [30.32, 78.03,  12, "Dehradun",           "North", "Dehradun (12)"],
+  [29.10, 77.80,   9, "Meerut",             "North", "Meerut (9)"],
+  [27.20, 78.00,   7, "Agra",               "North", "Agra (7)"],
+  [26.92, 75.79,  12, "Jaipur",             "North", "Jaipur (12)"],
+  [26.65, 80.65,  27, "Lucknow / Kanpur",   "North", "Lucknow (19), Kanpur (8)"],
+  [25.80, 81.90,  21, "Allahabad / Pratap", "North", "Allahabad (10), Pratapgarh (6), Sultanpur (5)"],
+  [25.85, 82.78,  25, "Jaunpur / Varanasi", "North", "Jaunpur (19), Varanasi (3), Ghazipur (6) area"],
+  [26.55, 83.80,  23, "Deoria",             "North", "Deoria (23)"],
+  [30.91, 75.85,   5, "Ludhiana",           "North", "Ludhiana (5)"],
+  [31.63, 74.87,   6, "Amritsar",           "North", "Amritsar (6)"],
+  [32.73, 74.86,   5, "Jammu",              "North", "Jammu (5)"],
+  [31.95, 76.40,  14, "Kangra / Hamirpur",  "North", "Kangra (8), Hamirpur (6)"],
+  [28.90, 76.61,   3, "Rohtak",             "North", "Rohtak (3)"],
+  [26.45, 74.64,   3, "Ajmer",              "North", "Ajmer (3)"],
+
+  [25.85, 85.30,  37, "Patna / Muzaff.",    "East",  "Patna (17), Muzaffarpur (8), Samastipur (5), Gaya (7)"],
+  [25.78, 83.90,  14, "Deoria / Ballia",    "East",  "Ballia (5), Mau (4), Kushinagar (3), Siwan (2)"],
+  [23.10, 85.75,   8, "Ranchi / Jamshed.",  "East",  "Ranchi (4), Jamshedpur (4)"],
+  [23.75, 86.30,   6, "Dhanbad / Bokaro",   "East",  "Dhanbad (3), Bokaro (3)"],
+  [22.57, 88.37,  11, "Kolkata",            "East",  "Kolkata (11)"],
+  [22.60, 87.50,  11, "Medinipur / Nadia",  "East",  "Medinipur (8), Nadia (5), Kharagpur (3) area"],
+  [24.18, 88.27,   3, "Murshidabad",        "East",  "Murshidabad (3)"],
+  [20.46, 85.83,   3, "Cuttack",            "East",  "Cuttack (3)"],
+];
+
+// ── Color & size ─────────────────────────────────────────────────────────────
+function bubbleColor(n) {
+  if (n >= 250) return '#EE2222';
+  if (n >= 150) return '#EE4422';
+  if (n >= 100) return '#FF8822';
+  if (n >=  60) return '#FFAA00';
+  if (n >=  35) return '#DDCC00';
+  if (n >=  20) return '#88BB33';
+  if (n >=  10) return '#44AA77';
+  return '#339966';
+}
+function bubbleRadius(n) {
+  // pixels at zoom 5
+  return Math.round(6 + Math.pow(n, 0.52) * 3.2);
+}
+
+const regionColors = {
+  West: '#0C8080', South: '#2E5FA3', North: '#1B3A6B', East: '#5893D4'
+};
+
+// ── Draw bubbles ─────────────────────────────────────────────────────────────
+// Sort largest first so small ones render on top
+const sorted = [...clusters].sort((a, b) => b[2] - a[2]);
+
+sorted.forEach(([lat, lon, total, label, region, cities]) => {
+  const col   = bubbleColor(total);
+  const r     = bubbleRadius(total);
+  const rCol  = regionColors[region];
+
+  // Outer glow ring
+  L.circleMarker([lat, lon], {
+    radius: r * 1.8,
+    fillColor: col, fillOpacity: 0.12,
+    color: 'transparent', weight: 0
+  }).addTo(map);
+
+  // Mid ring
+  L.circleMarker([lat, lon], {
+    radius: r * 1.3,
+    fillColor: col, fillOpacity: 0.20,
+    color: 'transparent', weight: 0
+  }).addTo(map);
+
+  // Main bubble
+  const circle = L.circleMarker([lat, lon], {
+    radius: r,
+    fillColor: col, fillOpacity: 0.88,
+    color: 'white', weight: total >= 20 ? 1.5 : 0.8
+  }).addTo(map);
+
+  // Popup
+  circle.bindPopup(`
+    <div class="popup-inner">
+      <h3>${label}</h3>
+      <div class="pop-count">${total} candidates</div>
+      <div class="pop-cities">${cities}</div>
+      <span class="pop-region" style="background:${rCol};">${region}</span>
+    </div>
+  `, { maxWidth: 260 });
+
+  // Label for significant clusters
+  if (total >= 30) {
+    L.tooltip({
+      permanent: true, direction: 'right', offset: [r + 4, 0],
+      className: 'bubble-label',
+      opacity: 1
+    })
+    .setContent(`<b style="font-size:10px;color:#1B1B1B;">${label}</b>`)
+    .setLatLng([lat, lon])
+    .addTo(map);
+  }
+});
+
+// ── Inject label style ────────────────────────────────────────────────────────
+const style = document.createElement('style');
+style.textContent = `
+  .bubble-label {
+    background: rgba(255,255,255,0.85) !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 1px 5px !important;
+    border-radius: 4px !important;
+    white-space: nowrap !important;
+  }
+  .bubble-label::before { display: none !important; }
+`;
+document.head.appendChild(style);
+
+// ── Top clusters panel ────────────────────────────────────────────────────────
+const top10 = [...clusters].sort((a, b) => b[2] - a[2]).slice(0, 10);
+const panel = document.getElementById('panel');
+top10.forEach(([,, total, label, region]) => {
+  const col = regionColors[region];
+  const div = document.createElement('div');
+  div.className = 'cl-row';
+  div.innerHTML = `
+    <div class="cl-bar" style="background:${col};"></div>
+    <div class="cl-name">${label}</div>
+    <div class="cl-num" style="color:${col};">${total}</div>
+  `;
+  panel.appendChild(div);
+});
+
+// Fit map to India bounds
+map.fitBounds([[6.5, 67.5], [37.5, 97.5]]);
+</script>
+</body>
+</html>
